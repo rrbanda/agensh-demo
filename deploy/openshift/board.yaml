@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: board-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: board-service
+  template:
+    metadata:
+      labels:
+        app: board-service
+    spec:
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      containers:
+        - name: board
+          image: image-registry.openshift-image-registry.svc:5000/agensh/agensh-board:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8660
+              name: http
+          env:
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: mysql-password
+            - name: MYSQL_DSN
+              value: mysql://agensh:$(MYSQL_PASSWORD)@mysql:3306/agensh
+            - name: BOARD_LISTEN_PORT
+              value: "8660"
+            - name: BOARD_LIFECYCLE_DIR
+              value: /data/lifecycle
+            - name: BOARD_ACP_ROOT
+              value: /data/acp
+            - name: SECRET_SERVICE_INTERNAL_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: secret-service-auth
+            - name: SYSTEM_AGENTS
+              value: agensh-worker1
+            - name: MCP_BOARD
+              value: board
+            - name: BOARD_MEMBERS_JSON
+              value: '{"main":["agensh-worker1"]}'
+          volumeMounts:
+            - name: profile
+              mountPath: /data/lifecycle
+              subPath: board-lifecycle
+            - name: profile
+              mountPath: /data/acp
+              subPath: acp
+          readinessProbe:
+            exec:
+              command:
+                - python3
+                - -c
+                - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8660/healthz', timeout=2)
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: profile
+          persistentVolumeClaim:
+            claimName: profile
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: board-service
+spec:
+  selector:
+    app: board-service
+  ports:
+    - name: http
+      port: 8660
+      targetPort: http

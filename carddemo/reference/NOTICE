@@ -1,0 +1,7 @@
+stubs/CEE3ABD.cbl, stubs/COBDATFT.cbl and stubs/MVSWAIT.cbl are copied unmodified from
+forge-carddemo-cobol-to-java (https://github.com/ltoscano/forge-carddemo-cobol-to-java,
+commit 6db57e90daa0c376693fec1bec81e1d3381edb68), Copyright 2026 its authors, Apache License 2.0.
+The compiler options and the volatile-field findings follow that project's references/commands.md.
+
+The COBOL under test is AWS CardDemo (https://github.com/aws-samples/aws-mainframe-modernization-carddemo,
+commit 59cc6c2fd7ebd7ef7925cad552a01a4b8b6e4d5e), Copyright Amazon.com, Inc. or its affiliates, Apache License 2.0.

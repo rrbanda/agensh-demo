@@ -1,0 +1,16 @@
+# Single-agent calibration rig for the CardDemo task (Phase 0). One coding agent, JDK 21 and nothing else to
+# build with, the CardDemo sources, and a tool that runs the original COBOL on any input it is given.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gnucobol3 python3 openjdk-21-jdk-headless git ca-certificates \
+       nodejs npm procps less diffutils \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g @openai/codex@0.172.0 \
+    && useradd --uid 10001 --create-home agent
+COPY reference /opt/reference
+COPY carddemo-app /opt/carddemo-app
+RUN sh /opt/reference/build.sh /opt/carddemo-app /opt/reference /opt/reference/bin >/dev/null \
+    && chown -R 10001 /opt/reference
+COPY calibration/driver.sh /opt/driver.sh
+USER 10001
+WORKDIR /work

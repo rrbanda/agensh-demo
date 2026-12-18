@@ -1,0 +1,6 @@
+# Scoring image: a JDK and Python, and no COBOL, so a candidate cannot hand the work back to the reference.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 openjdk-21-jdk-headless \
+    && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home scorer
+USER 10001

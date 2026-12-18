@@ -1,0 +1,9 @@
+# Hidden reference runtime for the CardDemo task: the original COBOL batch, compiled with GnuCOBOL 3.2.
+# Agents never see this image's scenarios or outputs; it is the golden master the scorer diffs against.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gnucobol3 python3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --create-home cobol
+USER 10001
+WORKDIR /work

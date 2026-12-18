@@ -1,0 +1,7 @@
+#!/bin/sh
+# Build the rebuild and compare it with the mainframe on every example.
+set -u
+cd "$(dirname "$0")/.."
+./build.sh || { echo "build failed"; exit 1; }
+rm -rf /tmp/check && mkdir -p /tmp/check
+python3 tools/compare.py examples /tmp/check "./run-batch"

@@ -1,0 +1,19 @@
+*> Stands in for z/OS EXEC PGM=<program>,PARM='<text>': passes the PARM the way the system does
+*> (a halfword length followed by the text) to a program whose PROCEDURE DIVISION has USING.
+*> Usage: PARMDRV <program> <parm text>
+IDENTIFICATION DIVISION.
+PROGRAM-ID. PARMDRV.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 PGM        PIC X(8).
+01 ARG        PIC X(100).
+01 PARMS.
+   05 PLEN    PIC S9(4) COMP.
+   05 PDATA   PIC X(100).
+PROCEDURE DIVISION.
+    ACCEPT PGM FROM ARGUMENT-VALUE
+    ACCEPT ARG FROM ARGUMENT-VALUE
+    COMPUTE PLEN = FUNCTION LENGTH(FUNCTION TRIM(ARG TRAILING))
+    MOVE ARG TO PDATA
+    CALL PGM USING PARMS
+    STOP RUN.

@@ -1,0 +1,169 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitea
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gitea
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: gitea
+    spec:
+      # s6 cannot start as uid 1000, so the entrypoint runs as root and drops to
+      # USER_UID. An earlier root-owned data directory has to be given to that user.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        fsGroup: 1000
+      initContainers:
+        - name: chown-data
+          image: docker.gitea.com/gitea:1.22.6
+          command: ["chown", "-R", "1000:1000", "/data"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: gitea
+          image: docker.gitea.com/gitea:1.22.6
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: USER_UID
+              value: "1000"
+            - name: USER_GID
+              value: "1000"
+            - name: GITEA__server__ROOT_URL
+              value: https://gitea-agensh.apps.ocp.fs49b.sandbox3881.opentlc.com/
+            - name: GITEA__server__DOMAIN
+              value: gitea-agensh.apps.ocp.fs49b.sandbox3881.opentlc.com
+            - name: GITEA__server__HTTP_PORT
+              value: "3000"
+            - name: GITEA__server__START_SSH_SERVER
+              value: "false"
+            - name: GITEA__security__INSTALL_LOCK
+              value: "true"
+            - name: GITEA__service__DISABLE_REGISTRATION
+              value: "true"
+            - name: GITEA__service__REQUIRE_SIGNIN_VIEW
+              value: "false"
+            - name: GITEA__service__AUTO_WATCH_ON_CHANGES
+              value: "false"
+            - name: GITEA__service__AUTO_WATCH_NEW_REPOS
+              value: "false"
+            - name: GITEA__actions__ENABLED
+              value: "false"
+            - name: GITEA__database__DB_TYPE
+              value: sqlite3
+            - name: GITEA__database__MAX_OPEN_CONNS
+              value: "100"
+            - name: GITEA__database__SQLITE_TIMEOUT
+              value: "10000"
+            - name: GITEA__log__LEVEL
+              value: Info
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /api/v1/version
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /api/v1/version
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: gitea
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitea
+spec:
+  selector:
+    app: gitea
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gitea-admin-init
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: gitea-admin-init
+    spec:
+      restartPolicy: OnFailure
+      # The gitea CLI refuses to run as root. The data directory is owned by 1000.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: gitea
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: admin-init
+          image: docker.gitea.com/gitea:1.22.6
+          env:
+            - name: GITEA_ADMIN_USER
+              value: chairman
+            - name: GITEA_ADMIN_EMAIL
+              value: chairman@agensh.local
+            - name: GITEA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: gitea-admin-password
+          command:
+            - /bin/sh
+            - /scripts/gitea-admin-init.sh
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: gitea
+        - name: script
+          configMap:
+            name: gitea-admin-init
+            defaultMode: 0555

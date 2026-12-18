@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egress-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: egress-proxy
+  template:
+    metadata:
+      labels:
+        app: egress-proxy
+    spec:
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      containers:
+        - name: proxy
+          image: python:3.13-slim
+          command:
+            - python3
+            - /opt/proxy/model_proxy.py
+          ports:
+            - containerPort: 4180
+              name: http
+          env:
+            - name: LISTEN_HOST
+              value: 0.0.0.0
+            - name: LISTEN_PORT
+              value: "4180"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: UPSTREAM
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: upstream-url
+            - name: UPSTREAM_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: upstream-token
+            - name: UPSTREAM_DISABLED_TOOLS
+              value: functions.request_user_input,functions.request_user_input_async,request_user_input,request_user_input_async
+            - name: UPSTREAM_REQUEST_TIMEOUT_SECONDS
+              value: "600"
+            - name: UPSTREAM_CONNECT_TIMEOUT_SECONDS
+              value: "15"
+          volumeMounts:
+            - name: source
+              mountPath: /opt/proxy
+              readOnly: true
+          readinessProbe:
+            exec:
+              command:
+                - python3
+                - -c
+                - import urllib.request; urllib.request.urlopen('http://127.0.0.1:4180/healthz', timeout=2).read()
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: source
+          configMap:
+            name: proxy-source
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: egress-proxy
+spec:
+  selector:
+    app: egress-proxy
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http

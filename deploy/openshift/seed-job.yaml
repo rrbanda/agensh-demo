@@ -1,0 +1,113 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed-pandoc
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: seed-pandoc
+    spec:
+      restartPolicy: Never
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: board-service
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        - name: extract
+          image: docker.io/programbench/jgm_1776_pandoc.5caad90:task_cleanroom_v6
+          command: ["/bin/sh", "/scripts/seed-pandoc.sh", "extract"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: brief
+              mountPath: /brief
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: profile
+              mountPath: /data
+      containers:
+        - name: publish
+          image: docker.gitea.com/gitea:1.22.6
+          securityContext:
+            runAsUser: 0
+          command: ["/bin/sh", "/scripts/seed-pandoc.sh", "publish"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: profile
+              mountPath: /data
+      volumes:
+        - name: scripts
+          configMap:
+            name: seed-pandoc
+            defaultMode: 0555
+        - name: brief
+          configMap:
+            name: worker-prompts
+        - name: work
+          emptyDir: {}
+        - name: profile
+          persistentVolumeClaim:
+            claimName: profile
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kickoff
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: kickoff
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: kickoff
+          image: python:3.13-slim
+          command: ["python3", "/kickoff/kickoff.py"]
+          env:
+            - name: MATTERMOST_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: mattermost-admin-password
+          volumeMounts:
+            - name: kickoff
+              mountPath: /kickoff
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: kickoff
+          projected:
+            sources:
+              - configMap:
+                  name: kickoff
+                  items:
+                    - key: kickoff.py
+                      path: kickoff.py
+                      mode: 0555
+              - configMap:
+                  name: worker-prompts
+                  items:
+                    - key: benchmark_brief.txt
+                      path: benchmark_brief.txt
+                    - key: kickoff.txt
+                      path: kickoff.txt

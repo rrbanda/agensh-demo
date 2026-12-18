@@ -1,0 +1,73 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bootstrap
+spec:
+  backoffLimit: 8
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: bootstrap
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: board-service
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: bootstrap
+          image: image-registry.openshift-image-registry.svc:5000/agensh/agensh-bootstrap:latest
+          imagePullPolicy: Always
+          env:
+            - name: GITEA_HOST
+              value: http://gitea:3000
+            - name: GITEA_ADMIN_USER
+              value: chairman
+            - name: GITEA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: gitea-admin-password
+            - name: GITEA_ORG
+              value: agensh
+            - name: AGENTS
+              value: agensh-worker1
+            - name: REPOS
+              value: main
+            - name: BOOTSTRAP_DATA_DIR
+              value: /data
+            - name: MATTERMOST_HOST
+              value: http://mattermost:8065
+            - name: MATTERMOST_ADMIN_USER
+              value: mmadmin
+            - name: MATTERMOST_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agensh-credentials
+                  key: mattermost-admin-password
+            - name: MATTERMOST_ADMIN_EMAIL
+              value: mmadmin@agensh.local
+            - name: MATTERMOST_TEAM_NAME
+              value: agensh
+            - name: MATTERMOST_TEAM_DISPLAY
+              value: agensh
+          volumeMounts:
+            - name: profile
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: profile
+          persistentVolumeClaim:
+            claimName: profile
