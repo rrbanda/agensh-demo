@@ -1,0 +1,3 @@
+Commit everything the build needs. The grader clones `main`, runs `./build.sh` in an image that has a JDK
+and nothing else, and runs `./run-batch` from another directory: resolve your own files relative to the
+script, never to the current directory.

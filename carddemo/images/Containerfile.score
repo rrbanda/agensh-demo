@@ -1,0 +1,8 @@
+# The CardDemo scoring image: a JDK and Python, and no COBOL, so that a rebuild cannot hand its work back to
+# the reference. The scorer (carddemo/reference/score.py) and the hidden nights are mounted at run time.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 openjdk-21-jdk-headless git ca-certificates \
+    && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home scorer
+COPY reference/score.py /opt/score/score.py
+USER 10001

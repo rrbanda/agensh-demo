@@ -1,0 +1,4 @@
+The workers are rebuilding the CardDemo nightly batch in Java so that it produces exactly what the
+original COBOL produces. Your job in this ${MINUTES}-minute assignment is to write nights of data that
+reveal where their rebuild differs from the mainframe: missing behavior, mistakes and regressions, as
+small reproducible cases. Your deliverable is the cases in your suite.

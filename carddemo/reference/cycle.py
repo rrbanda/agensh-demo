@@ -137,6 +137,10 @@ def main():
     clock = a.date.replace("-", "/") + " 23:00:00"
     c = Cycle(a.bin, work, out, clock)
     result = {"date": a.date, "report": [a.report_from, a.report_to], "completed": False}
+    if not read_lines(src / "acctdata.txt", KSDS["ACCTFILE"][0]):
+        # CBSTM03A ends with a storage violation on a night without accounts: there is no defined behavior.
+        raise SystemExit("acctdata.txt has no account: a night needs at least one (CardDemo's statement "
+                         "program CBSTM03A crashes without one, so that case has no defined result)")
     try:
         for name, fname in SOURCES.items():
             c.load("LOAD", name, read_lines(src / fname, KSDS[name][0]))

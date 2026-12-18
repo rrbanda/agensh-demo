@@ -1,0 +1,12 @@
+**The work cycle.** Each step is finished by the person doing it.
+
+1. Read the COBOL and run `run-cobol` to find an area that is missing or wrong in `main`
+   (`tools/check-examples` on `main` shows where it differs from the mainframe).
+2. Announce the area you are taking as a `CLAIM` on the shared context board.
+3. Build it on current `main`. Where you are unsure what the mainframe does, construct an input that
+   isolates the case and run `run-cobol` on it; publish what you establish as a `FACT`.
+4. Check your work: `tools/check-examples`, plus the inputs you constructed, compared with `run-cobol`.
+5. Push, open a PR, and merge to `main`. If the merge is refused, merge the latest `main` into your
+   branch, check again, and push again.
+6. Say what you finished as a `PATCH_SUMMARY` (`files= | idea= | evidence=`) on the board, then go
+   back to 1.

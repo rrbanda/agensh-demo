@@ -1,0 +1,9 @@
+Write each case as a directory `tests/cases/<area>/<name>/` holding `params.json`
+(`{"date": "YYYY-MM-DD", "report_from": "YYYY-MM-DD", "report_to": "YYYY-MM-DD"}`) and `input/` with the
+data sets of one night (the same files and record layouts as `legacy/app/data/ASCII`; `transact.txt` is
+optional). Keep each night small: a few accounts that isolate one behavior. Stay inside what the COBOL
+defines: one card per account, at most 10 transactions per card on file after the run, at least one
+account per night.
+
+The system runs the original COBOL on every case twice to record the expected outputs, and compares the
+workers' rebuild with them, data set by data set.

@@ -1,0 +1,22 @@
+{
+ "days": 250,
+ "checks_ok": 528,
+ "checks": 2000,
+ "per_output": {
+  "acctdata.txt": 2,
+  "tcatbal.txt": 250,
+  "transact.txt": 0,
+  "dalyrejs.txt": 250,
+  "systran.txt": 0,
+  "statement.txt": 0,
+  "statement.html": 0,
+  "tranrept.txt": 26
+ },
+ "acct_total": 4211,
+ "acct_bad": 1950,
+ "over": 1875,
+ "under": 75,
+ "stmt_total": 4211,
+ "stmt_bad": 2124,
+ "cents": 2344
+}

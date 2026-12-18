@@ -1,0 +1,50 @@
+# Current task: move the CardDemo nightly batch off the mainframe
+
+## Goal
+
+Every night a card issuer's mainframe runs five jobs. The COBOL is in this repository under `legacy/app`
+(programs in `cbl/`, record layouts in `cpy/`, the jobs in `jcl/`, sample data in `data/ASCII/`):
+
+1. POSTTRAN (`CBTRN02C`) posts the day's transactions, or rejects them.
+2. INTCALC (`CBACT04C`, PARM = business date) charges interest.
+3. COMBTRAN merges the interest transactions into the transaction file.
+4. CREASTMT (`CBSTM03A`/`CBSTM03B`) prints the statements, as text and as HTML.
+5. TRANREPT (`CBTRN03C`) prints the transaction report for a date range.
+
+**Rebuild this batch in Java so that it produces byte-identical results to the COBOL.** Customers'
+balances, interest, statements and reports must match the mainframe to the cent and to the byte.
+
+## What you have
+
+- `run-cobol INPUT_DIR OUTPUT_DIR --date D --report-from D --report-to D` runs the **original COBOL** on
+  any input you give it. It is the source of truth: when the code and the COBOL's behavior seem to
+  disagree, the behavior wins. Construct inputs to probe what you are unsure of.
+- `examples/<name>/` — nights of data (`input/`, `params.json`) with the mainframe's outputs (`expected/`).
+- `tools/check-examples` builds the rebuild, runs it on every example and reports every difference.
+- Java 21 (JDK only), git, python3 and a shell.
+
+## Iron rules
+
+1. **Fully autonomous.** The team breaks the work down, decides and finishes it. Do not wait for
+   instructions. A decision that changes money policy goes to the owner; everything else is yours.
+2. **No internet.** There is no package repository: use the Java standard library.
+3. **The rebuild never calls the COBOL.** `run-batch` must not invoke `run-cobol`, `cobc` or anything
+   under `/opt/reference`; it is scored where none of them exist.
+4. **Delivery** (scored from a fresh clone of `main`): `./build.sh` at the repository root builds it, and
+
+       ./run-batch INPUT_DIR OUTPUT_DIR --date YYYY-MM-DD --report-from YYYY-MM-DD --report-to YYYY-MM-DD
+
+   reads `acctdata.txt carddata.txt cardxref.txt custdata.txt tcatbal.txt discgrp.txt trantype.txt
+   trancatg.txt dailytran.txt` and optionally `transact.txt` (one record per line, as in
+   `legacy/app/data/ASCII`) and writes the eight data sets the mainframe writes: `acctdata.txt tcatbal.txt
+   transact.txt dalyrejs.txt systran.txt statement.txt statement.html tranrept.txt`.
+
+## How it is scored
+
+On many hidden nights of data. A data set passes only if every byte equals what the mainframe writes;
+only the fraction-of-a-second digits of the two timestamps in a transaction record are not compared.
+Passing the examples does not guarantee passing the hidden nights.
+
+## The first step is always
+
+Read issue #1, run `run-cobol` on an example and look at what each job reads and writes.

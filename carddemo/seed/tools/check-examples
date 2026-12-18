@@ -1,0 +1,8 @@
+#!/bin/sh
+# Build the rebuild and compare it with the mainframe's outputs on every example.
+set -u
+cd "$(dirname "$0")/.."
+[ -x ./build.sh ] || { echo "no ./build.sh yet"; exit 1; }
+./build.sh || { echo "build failed"; exit 1; }
+out=$(mktemp -d)
+python3 tools/compare.py examples "$out" "./run-batch"

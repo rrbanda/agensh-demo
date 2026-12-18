@@ -1,0 +1,18 @@
+# The CardDemo task image: what every Agensh worker builds on (core/agent/Dockerfile's TASK_IMAGE).
+# Java 21 to build the rebuild with, and the original COBOL batch (GnuCOBOL) behind `run-cobol` to observe.
+# Build context: a directory holding reference/ (carddemo/reference) and carddemo-app/ (CardDemo's app/ at
+# commit 59cc6c2): see carddemo/images/build.sh.
+FROM docker.io/library/debian:trixie-slim
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gnucobol3 python3 openjdk-21-jdk-headless git ca-certificates \
+       procps less diffutils \
+    && rm -rf /var/lib/apt/lists/*
+COPY reference /opt/reference
+COPY carddemo-app /opt/carddemo-app
+RUN sh /opt/reference/build.sh /opt/carddemo-app /opt/reference /opt/reference/bin >/dev/null \
+    && rm -rf /opt/carddemo-app \
+    && printf '%s\n' '#!/bin/sh' \
+       '# Run the original CardDemo COBOL nightly batch (GnuCOBOL) on INPUT_DIR, writing its outputs to OUTPUT_DIR.' \
+       'exec python3 /opt/reference/cycle.py /opt/reference/bin "$@"' > /usr/local/bin/run-cobol \
+    && chmod 0755 /usr/local/bin/run-cobol && chmod -R a+rX /opt/reference

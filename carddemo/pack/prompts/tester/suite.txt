@@ -1,0 +1,5 @@
+It keeps the suite of the earlier assignments, if any: preserve useful regression cases and add what it
+does not cover yet.
+
+When this assignment ends, the system takes the suite as it is then, records the mainframe's outputs and
+compares the workers' rebuild with them. Workers receive the cases, the expected outputs and the results.

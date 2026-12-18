@@ -48,6 +48,10 @@ in the design still need theirs.
 |---|---|---|
 | `reference/` | The golden master: GnuCOBOL build of the CardDemo batch, the nightly-cycle runner, scenario generator, recorder, scorer | Scorer only. Agents get `run-cobol` (the runner), never the scenarios or golden outputs |
 | `calibration/` | Single-agent calibration rig: agent image, workspace (prompt, tools, examples), driver, snapshot scorer | — |
+| `proof/` | `impact.py` (customer impact of a rebuild: wrong balances, over/undercharged, money in error) and `proof.py` (the proof page: stat tiles, where it shows up, one customer's statement, mainframe vs rebuild) | Audience |
+| `pack/prompts/` | The task's texts for Agensh: the brief (issue #1), the worker role's parts (requirements, work cycle, delivery), the tester's parts | Agents |
+| `images/` | `Containerfile.task` (Java 21 + the COBOL behind `run-cobol`: the base of every worker image) and `Containerfile.score` (JDK only, no COBOL) | — |
+| `seed/` | `make_seed.sh`: the team's starting repository (issue #1 as README, CardDemo sources, example nights with the mainframe's outputs, `tools/check-examples`) | Agents |
 
 ## The reference (`reference/`)
 
@@ -94,6 +98,14 @@ python3 carddemo/reference/score.py GOLDEN SCEN --run "./run-batch"   # in a JDK
   Past that, the COBOL overwrites storage.
 - No day without accounts: CBSTM03A then ends with a storage violation.
 - CBEXPORT and CBIMPORT do not compile (`EXPORT-SEQUENCE-NUM` is not defined), so they are out of scope.
+
+### What one word costs (`docs/proof-one-word.html`)
+
+With `COMPUTE ... ROUNDED` in place of the truncating `COMPUTE` in CBACT04C, over the 250 hidden nights:
+- 1,950 of 4,211 customers (46%) end with a wrong balance, 1,875 of them overcharged;
+- 2,124 statements are wrong;
+- the total error is $23.44, about 1.2 cents per affected customer. Each error is far too small for a
+  reconciliation threshold to catch, and it is systematic.
 
 ### Validation
 

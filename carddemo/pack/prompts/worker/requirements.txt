@@ -1,0 +1,7 @@
+## What done means
+
+The whole nightly cycle, every data set, every night: posting with its rejects, interest, the merged
+transaction file, statements in both formats, and the report. A job that is "mostly right" is wrong for
+the customers it gets wrong. Shared pieces (record layouts, signed zoned decimals, COBOL arithmetic and
+truncation, sort order, report formatting) are used by every job: when you build or fix one, say so on
+the board so nobody builds a second.
