@@ -1,0 +1,50 @@
+# Image builds for the CardDemo task, in the namespace of the Agensh stack (binary builds: see start-builds.sh).
+#   carddemo-task    Java 21 + the original COBOL behind run-cobol (carddemo/images/Containerfile.task)
+#   carddemo-score   JDK only, no COBOL (carddemo/images/Containerfile.score)
+#   carddemo-worker  Agensh's worker (core/agent/Dockerfile, Pi harness) on top of carddemo-task
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: image.openshift.io/v1
+    kind: ImageStream
+    metadata: {name: carddemo-task}
+  - apiVersion: image.openshift.io/v1
+    kind: ImageStream
+    metadata: {name: carddemo-score}
+  - apiVersion: image.openshift.io/v1
+    kind: ImageStream
+    metadata: {name: carddemo-worker}
+  - apiVersion: build.openshift.io/v1
+    kind: BuildConfig
+    metadata: {name: carddemo-task}
+    spec:
+      source: {type: Binary}
+      strategy: {type: Docker, dockerStrategy: {dockerfilePath: Containerfile.task}}
+      output: {to: {kind: ImageStreamTag, name: "carddemo-task:latest"}}
+      resources: {limits: {memory: 4Gi}}
+  - apiVersion: build.openshift.io/v1
+    kind: BuildConfig
+    metadata: {name: carddemo-score}
+    spec:
+      source: {type: Binary}
+      strategy: {type: Docker, dockerStrategy: {dockerfilePath: Containerfile.score}}
+      output: {to: {kind: ImageStreamTag, name: "carddemo-score:latest"}}
+  - apiVersion: build.openshift.io/v1
+    kind: BuildConfig
+    metadata: {name: carddemo-worker}
+    spec:
+      source: {type: Binary}
+      strategy:
+        type: Docker
+        dockerStrategy:
+          dockerfilePath: core/agent/Dockerfile
+          buildArgs:
+            - {name: TASK_IMAGE, value: "image-registry.openshift-image-registry.svc:5000/agensh/carddemo-task:latest"}
+            - {name: AGENT_BASE_IMAGE, value: "image-registry.openshift-image-registry.svc:5000/agensh/agensh-agent-base:latest"}
+            - {name: AGENT_HARNESS, value: pi}
+            - {name: PI_CLI_VERSION, value: "1.8.0"}
+            - {name: COPILOT_CLI_VERSION, value: "1.0.124"}
+            - {name: CODEX_CLI_VERSION, value: "0.174.0"}
+            - {name: CLAUDE_CLI_VERSION, value: "2.1.341"}
+      output: {to: {kind: ImageStreamTag, name: "carddemo-worker:latest"}}
+      resources: {limits: {memory: 6Gi}}

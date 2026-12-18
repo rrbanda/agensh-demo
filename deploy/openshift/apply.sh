@@ -26,7 +26,7 @@ oc create configmap proxy-source -n "$NS" \
 # Model gateway. The proxy forwards to UPSTREAM_URL + the request path (/v1/responses),
 # so UPSTREAM_URL is the bare origin, without /v1. The token comes from the environment
 # only: export UPSTREAM_TOKEN before running this script.
-UPSTREAM_URL="${UPSTREAM_URL:-https://enmaas-api.apps.ocp.fs49b.sandbox3881.opentlc.com}"
+UPSTREAM_URL="${UPSTREAM_URL:-https://maas.apps.ocp.cloud.rhai-tmm.dev}"
 UPSTREAM_URL="${UPSTREAM_URL%/}"
 UPSTREAM_URL="${UPSTREAM_URL%/v1}"
 

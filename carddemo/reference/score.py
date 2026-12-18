@@ -76,6 +76,7 @@ def main():
     ap.add_argument("--run", help="team entry point to run on each scenario")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--json")
+    ap.add_argument("--keep", help="with --run: keep the candidate's outputs in this directory")
     a = ap.parse_args()
     golden = pathlib.Path(a.golden)
     index = json.loads((golden / "index.json").read_text())
@@ -83,8 +84,12 @@ def main():
 
     tmp = None
     if a.run:
-        tmp = tempfile.TemporaryDirectory()
-        cand_root = pathlib.Path(tmp.name)
+        if a.keep:
+            cand_root = pathlib.Path(a.keep)
+            cand_root.mkdir(parents=True, exist_ok=True)
+        else:
+            tmp = tempfile.TemporaryDirectory()
+            cand_root = pathlib.Path(tmp.name)
         scen_root = pathlib.Path(a.source)
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
             list(pool.map(lambda n: run_candidate(a.run, scen_root / n, cand_root / n), names))
