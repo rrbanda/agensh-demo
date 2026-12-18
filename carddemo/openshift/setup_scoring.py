@@ -4,7 +4,7 @@
 
 Creates the Gitea user `carddemo-scorer` (if missing) with read access to each lane's repository, a token
 for it in namespace agensh-scoring (secret gitea-scorer-token), the ConfigMap with score_main.sh, and the
-CronJob (scoring-cronjob.yaml). The token is created in Gitea and written to the cluster directly; it is
+CronJob for those lanes. The token is created in Gitea and written to the cluster directly; it is
 never printed or written to disk. Run after setup_lane.py, and after generate_hidden.sh.
 """
 import base64
@@ -37,6 +37,46 @@ def call(method, url, headers, payload=None, ok=(200, 201, 204)):
         raise SystemExit(f"{method} {url}: HTTP {err.code}: {err.read()[:300]!r}")
 
 
+def cronjob(lanes):
+    """The scoring CronJob for these lanes: every 10 minutes, clone each lane's main (init container, with
+    the read-only token) and score it (main container: no token, no service account, egress only to Gitea)."""
+    img = "image-registry.openshift-image-registry.svc:5000/agensh/carddemo-score:latest"
+    names = " ".join(lanes)
+    clone = ("for lane in " + names + "; do "
+             "git -c http.extraHeader=\"Authorization: token $(cat /token/token)\" clone -q --depth 1 "
+             "http://gitea.agensh.svc:3000/agensh/$lane.git /src/$lane 2>/dev/null "
+             "&& git -C /src/$lane rev-parse HEAD > /src/$lane/.sha && rm -rf /src/$lane/.git; done; ls /src")
+    score = "for lane in " + names + "; do [ -d /src/$lane ] && sh /scripts/score_main.sh $lane; done; true"
+    return {
+        "apiVersion": "batch/v1", "kind": "CronJob", "metadata": {"name": "score-carddemo"},
+        "spec": {"schedule": "*/10 * * * *", "concurrencyPolicy": "Forbid",
+                 "successfulJobsHistoryLimit": 2, "failedJobsHistoryLimit": 3,
+                 "jobTemplate": {"spec": {"backoffLimit": 0, "activeDeadlineSeconds": 1800, "template": {
+                     "metadata": {"labels": {"app": "carddemo-scorer"}},
+                     "spec": {
+                         "restartPolicy": "Never", "automountServiceAccountToken": False,
+                         # The results volume is ReadWriteOnce: score on the node where Mission Control reads it.
+                         "affinity": {"podAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": [{
+                             "labelSelector": {"matchLabels": {"app": "mission-control"}},
+                             "topologyKey": "kubernetes.io/hostname"}]}},
+                         "initContainers": [{"name": "clone", "image": img, "command": ["sh", "-c", clone],
+                                             "env": [{"name": "HOME", "value": "/tmp"}],
+                                             "volumeMounts": [{"name": "src", "mountPath": "/src"},
+                                                              {"name": "token", "mountPath": "/token", "readOnly": True}]}],
+                         "containers": [{"name": "score", "image": img, "command": ["sh", "-c", score],
+                                         "workingDir": "/tmp", "env": [{"name": "HOME", "value": "/tmp"}],
+                                         "resources": {"requests": {"cpu": "2", "memory": "4Gi"}, "limits": {"memory": "8Gi"}},
+                                         "volumeMounts": [{"name": "src", "mountPath": "/src", "readOnly": True},
+                                                          {"name": "hidden", "mountPath": "/hidden", "readOnly": True},
+                                                          {"name": "results", "mountPath": "/results"},
+                                                          {"name": "scripts", "mountPath": "/scripts", "readOnly": True}]}],
+                         "volumes": [{"name": "src", "emptyDir": {}},
+                                     {"name": "token", "secret": {"secretName": "gitea-scorer-token"}},
+                                     {"name": "hidden", "persistentVolumeClaim": {"claimName": "carddemo-hidden"}},
+                                     {"name": "results", "persistentVolumeClaim": {"claimName": "carddemo-results"}},
+                                     {"name": "scripts", "configMap": {"name": "carddemo-scoring-scripts"}}]}}}}}}
+
+
 def main():
     lanes = sys.argv[1:]
     gitea = "https://" + oc("get", "route", "gitea", "-o", "jsonpath={.spec.host}").strip()
@@ -62,7 +102,7 @@ def main():
     cm = oc("create", "configmap", "carddemo-scoring-scripts", f"--from-file={HERE / 'score_main.sh'}",
             "--dry-run=client", "-o", "yaml", ns="agensh-scoring")
     oc("apply", "-f", "-", input=cm, ns="agensh-scoring")
-    oc("apply", "-f", str(HERE / "scoring-cronjob.yaml"), ns="agensh-scoring")
+    oc("apply", "-f", "-", input=json.dumps(cronjob(lanes)), ns="agensh-scoring")
     print(f"[scoring] {USER}: read access to {', '.join(lanes)}; token, script and CronJob in agensh-scoring")
 
 

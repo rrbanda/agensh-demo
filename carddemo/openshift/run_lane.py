@@ -55,19 +55,29 @@ def timer(lane, workers, hours):
          "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": sa},
          "subjects": [{"kind": "ServiceAccount", "name": sa, "namespace": NS}]},
     ]
+    end = int(time.time() + hours * 3600)
+    # Sleep until an absolute end, so a restarted pod does not extend the run; retry the scale-down.
     script = (
         "import json,ssl,time,urllib.request\n"
-        f"time.sleep({int(hours * 3600)})\n"
+        f"time.sleep(max(0, {end} - time.time()))\n"
         "tok=open('/var/run/secrets/kubernetes.io/serviceaccount/token').read()\n"
         "ctx=ssl.create_default_context(cafile='/var/run/secrets/kubernetes.io/serviceaccount/ca.crt')\n"
         f"for n in {names!r}:\n"
         f"    r=urllib.request.Request('https://kubernetes.default.svc/apis/apps/v1/namespaces/{NS}/deployments/'+n+'/scale',"
         "data=json.dumps({'spec':{'replicas':0}}).encode(),method='PATCH',"
         "headers={'Authorization':'Bearer '+tok,'Content-Type':'application/merge-patch+json'})\n"
-        "    urllib.request.urlopen(r,context=ctx).read(); print('stopped',n,flush=True)\n"
+        "    for t in range(10):\n"
+        "        try:\n"
+        "            urllib.request.urlopen(r,context=ctx,timeout=30).read(); print('stopped',n,flush=True); break\n"
+        "        except Exception as e:\n"
+        "            print('retry',n,e,flush=True); time.sleep(10)\n"
     )
+    # The stack's NetworkPolicy keeps pods in the namespace; the timer alone may reach the API server.
+    docs.append({"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy", "metadata": {"name": "lane-timer-api"},
+                 "spec": {"podSelector": {"matchLabels": {"app": "lane-timer"}}, "policyTypes": ["Egress"],
+                          "egress": [{"ports": [{"port": 443, "protocol": "TCP"}, {"port": 6443, "protocol": "TCP"}]}]}})
     docs.append({"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": f"{lane}-stop"},
-                 "spec": {"backoffLimit": 2, "template": {"spec": {
+                 "spec": {"backoffLimit": 2, "template": {"metadata": {"labels": {"app": "lane-timer"}}, "spec": {
                      "serviceAccountName": sa, "restartPolicy": "OnFailure",
                      "containers": [{"name": "stop", "command": ["python3", "-c", script],
                                      "image": "image-registry.openshift-image-registry.svc:5000/agensh/carddemo-task:latest",

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mission Control · Off the mainframe by morning</title>
+<style>
+.viz-root { color-scheme: light;
+  --surface-1:#ffffff; --surface-2:#f6f6f6; --rule:#e6e6e6; --text-primary:#191919; --text-secondary:#666666;
+  --series-1:#257de0; --series-2:#f47230; --grid:#ececec;
+  --good:#0aac23; --good-text:#006c10; --good-bg:#e9f6eb; --critical:#dc3c3d; --critical-bg:#fdecec; }
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
+    --surface-1:#191919; --surface-2:#222222; --rule:#333333; --text-primary:#efefef; --text-secondary:#9c9c9c;
+    --series-1:#338ced; --series-2:#e76624; --grid:#2c2c2c;
+    --good:#0aac23; --good-text:#53c556; --good-bg:#1d2e1f; --critical:#dc3c3d; --critical-bg:#3a1e1e; } }
+:root[data-theme="dark"] .viz-root { color-scheme: dark;
+    --surface-1:#191919; --surface-2:#222222; --rule:#333333; --text-primary:#efefef; --text-secondary:#9c9c9c;
+    --series-1:#338ced; --series-2:#e76624; --grid:#2c2c2c;
+    --good:#0aac23; --good-text:#53c556; --good-bg:#1d2e1f; --critical:#dc3c3d; --critical-bg:#3a1e1e; }
+* { box-sizing:border-box; }
+body { margin:0; }
+.viz-root { background:var(--surface-1); color:var(--text-primary); min-height:100vh;
+  font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+main { max-width:1400px; margin:0 auto; padding:24px 28px 48px; }
+header { display:flex; align-items:baseline; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+h1 { font-size:26px; margin:0; font-weight:650; }
+.sub { color:var(--text-secondary); margin:4px 0 0; }
+.live { color:var(--text-secondary); font-size:13px; }
+.live b { color:var(--good-text); }
+h2 { font-size:15px; font-weight:600; margin:28px 0 10px; }
+.lanes { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:20px; }
+.lane { background:var(--surface-2); border-radius:12px; padding:16px 18px; }
+.lane-title { display:flex; align-items:center; gap:8px; font-weight:600; }
+.key { width:18px; height:0; border-top:3px solid; border-radius:2px; }
+.tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 16px; margin-top:12px; }
+.tile .label { color:var(--text-secondary); font-size:12px; }
+.tile .value { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; }
+.tile .value small { font-size:13px; color:var(--text-secondary); font-weight:500; }
+.card { background:var(--surface-2); border-radius:12px; padding:16px 18px; }
+.chart-head { display:flex; justify-content:space-between; align-items:center; }
+.toggle { font:inherit; font-size:12px; color:var(--text-secondary); background:none; border:1px solid var(--rule);
+  border-radius:999px; padding:3px 10px; cursor:pointer; }
+#chart { position:relative; }
+svg text { fill:var(--text-secondary); font-size:11px; }
+svg .label { fill:var(--text-primary); font-size:12px; font-weight:600; }
+.tip { position:absolute; pointer-events:none; background:var(--surface-1); border:1px solid var(--rule);
+  border-radius:8px; padding:8px 10px; font-size:12px; box-shadow:0 2px 10px rgba(0,0,0,.12); display:none; min-width:170px; }
+.tip .row { display:flex; align-items:center; gap:8px; }
+.tip .v { font-weight:650; font-variant-numeric:tabular-nums; }
+.tip .n { color:var(--text-secondary); }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--rule); }
+th { color:var(--text-secondary); font-weight:500; }
+td.num { text-align:right; font-variant-numeric:tabular-nums; }
+.badge { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; }
+.ok { background:var(--good-bg); color:var(--good-text); }
+.bad { background:var(--critical-bg); color:var(--critical); }
+.two { display:grid; grid-template-columns:1.25fr 1fr; gap:14px; }
+.agents { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.agent { background:var(--surface-1); border:1px solid var(--rule); border-radius:10px; padding:9px 11px; min-height:92px; }
+.agent .who { font-size:12px; color:var(--text-secondary); display:flex; justify-content:space-between; }
+.agent .act { font-weight:600; margin:2px 0; }
+.agent .claim { font-size:12px; color:var(--text-secondary); overflow:hidden; display:-webkit-box;
+  -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.feed { max-height:560px; overflow:auto; }
+.note { padding:7px 0; border-bottom:1px solid var(--rule); font-size:13px; }
+.note .t { font-size:11px; font-weight:700; letter-spacing:.02em; margin-right:6px; color:var(--text-secondary); }
+.note .t.FACT, .note .t.PATCH_SUMMARY { color:var(--good-text); }
+.note .t.FAIL { color:var(--critical); }
+.note .w { color:var(--text-secondary); font-size:12px; }
+.foot { color:var(--text-secondary); font-size:12px; margin-top:24px; }
+@media (max-width:1100px) { .lanes, .two { grid-template-columns:1fr; } .agents { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<main>
+  <header>
+    <div>
+      <h1>Off the mainframe by morning</h1>
+      <p class="sub">AWS CardDemo's nightly batch, COBOL → Java. Every rebuild on <code>main</code> is scored against the
+        original COBOL on 250 hidden nights (2,000 checks). Same model, same tools, same clock.</p>
+    </div>
+    <div class="live" id="live">connecting…</div>
+  </header>
+
+  <div class="lanes" id="lanes"></div>
+
+  <h2>Checks identical to the mainframe, over the run</h2>
+  <div class="card">
+    <div class="chart-head"><span class="live" id="chart-note"></span>
+      <button class="toggle" id="view-toggle" aria-pressed="false">Table view</button></div>
+    <div id="chart"></div>
+    <div id="chart-table" hidden></div>
+  </div>
+
+  <h2>What the batch writes, data set by data set (latest score)</h2>
+  <div class="card" id="outputs"></div>
+
+  <div class="two">
+    <div>
+      <h2>Who is doing what — team</h2>
+      <div class="agents" id="agents"></div>
+    </div>
+    <div>
+      <h2>Shared board — team</h2>
+      <div class="card feed" id="feed"></div>
+    </div>
+  </div>
+
+  <p class="foot" id="foot"></p>
+</main>
+</div>
+<script>
+const LANE_INFO = {
+  team: {label: "Team of 16 agents", color: "var(--series-1)"},
+  solo: {label: "Single agent", color: "var(--series-2)"},
+};
+const OUTPUTS = [["acctdata.txt","Account balances"],["tcatbal.txt","Category balances"],["transact.txt","Transaction file"],
+  ["dalyrejs.txt","Rejected transactions"],["systran.txt","Interest postings"],["statement.txt","Statements (text)"],
+  ["statement.html","Statements (HTML)"],["tranrept.txt","Transaction report"]];
+let state = null;
+let tableView = false;
+
+function el(tag, attrs = {}, text) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function svg(tag, attrs = {}) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+const fmt = n => (n ?? 0).toLocaleString("en-US");
+function compact(n) { return n >= 1e9 ? (n/1e9).toFixed(1)+"B" : n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e3 ? (n/1e3).toFixed(1)+"K" : String(n); }
+
+function lanesByRole(s) {
+  const out = {};
+  for (const [name, lane] of Object.entries(s.lanes || {})) {
+    const role = (lane.run && lane.run.workers > 1) || /team/.test(name) ? "team" : "solo";
+    out[role] = {name, ...lane};
+  }
+  return out;
+}
+function hoursSince(start, ts) { return (Date.parse(ts) - Date.parse(start)) / 3.6e6; }
+function series(lane) {
+  if (!lane || !lane.run || !lane.run.start) return [];
+  const pts = [{h: 0, v: 0, sha: "start"}];
+  for (const r of lane.scores || []) {
+    const h = hoursSince(lane.run.start, r.ts);
+    if (h >= 0) pts.push({h, v: r.passed || 0, sha: r.sha, built: r.built});
+  }
+  return pts;
+}
+
+function renderLanes(by) {
+  const root = document.getElementById("lanes"); root.replaceChildren();
+  for (const role of ["team", "solo"]) {
+    const lane = by[role], info = LANE_INFO[role];
+    const card = el("div", {class: "lane"});
+    const title = el("div", {class: "lane-title"});
+    const key = el("span", {class: "key"}); key.style.borderColor = info.color;
+    title.append(key, el("span", {}, info.label + (lane ? ` · ${lane.name}` : "")));
+    card.append(title);
+    const last = lane && lane.scores && lane.scores.length ? lane.scores[lane.scores.length - 1] : null;
+    const run = lane && lane.run || {};
+    const elapsed = run.start ? Math.max(0, (Date.now() - Date.parse(run.start)) / 3.6e6) : 0;
+    const tiles = el("div", {class: "tiles"});
+    const add = (label, value, small) => { const t = el("div", {class: "tile"}); t.append(el("div", {class: "label"}, label));
+      const v = el("div", {class: "value"}, value); if (small) v.append(" ", el("small", {}, small)); t.append(v); tiles.append(t); };
+    add("Checks identical", last ? fmt(last.passed) : "—", "/ 2,000");
+    add("Nights fully identical", last && last.nights ? fmt(last.nights_fully_identical) : "—", "/ 250");
+    add("Time", run.start ? elapsed.toFixed(1) + "h" : "not started", run.hours ? `of ${run.hours}h` : "");
+    add("Agents running", lane ? String(lane.running) : "—", run.workers ? `of ${run.workers}` : "");
+    add("Commits on main", lane ? fmt(lane.commits) : "—");
+    add("Pull requests merged", lane ? fmt(lane.merged) : "—", lane ? `of ${lane.pulls}` : "");
+    card.append(tiles); root.append(card);
+  }
+}
+
+function renderChart(by) {
+  const box = document.getElementById("chart"); box.replaceChildren();
+  const W = Math.max(600, box.clientWidth || 1100), H = 320, m = {l: 56, r: 150, t: 16, b: 34};
+  const all = ["team", "solo"].map(r => ({role: r, pts: series(by[r])}));
+  const maxH = Math.max(3, ...all.map(s => (by[s.role] && by[s.role].run && by[s.role].run.hours) || 0),
+                        ...all.flatMap(s => s.pts.map(p => p.h)));
+  const x = h => m.l + (W - m.l - m.r) * h / maxH, y = v => m.t + (H - m.t - m.b) * (1 - v / 2000);
+  const s = svg("svg", {width: W, height: H, role: "img", "aria-label": "Checks identical to the mainframe over time"});
+  for (let v = 0; v <= 2000; v += 500) {
+    s.append(svg("line", {x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1}));
+    const t = svg("text", {x: m.l - 8, y: y(v) + 4, "text-anchor": "end"}); t.textContent = fmt(v); s.append(t);
+  }
+  for (let h = 0; h <= maxH + 1e-9; h += maxH > 4 ? 1 : 0.5) {
+    const t = svg("text", {x: x(h), y: H - m.b + 18, "text-anchor": "middle"}); t.textContent = h + "h"; s.append(t);
+  }
+  const labels = [];
+  for (const {role, pts} of all) {
+    if (pts.length < 1) continue;
+    // A step line: a score holds until the next scored commit of main.
+    let d = "";
+    pts.forEach((p, i) => { d += (i ? `H${x(p.h)}V${y(p.v)}` : `M${x(p.h)},${y(p.v)}`); });
+    const lane = by[role]; const run = lane && lane.run;
+    const nowH = run && run.start ? Math.min(maxH, (Date.now() - Date.parse(run.start)) / 3.6e6) : pts[pts.length-1].h;
+    if (nowH > pts[pts.length-1].h) d += `H${x(nowH)}`;
+    s.append(svg("path", {d, fill: "none", stroke: LANE_INFO[role].color, "stroke-width": 2, "stroke-linejoin": "round"}));
+    const lastV = pts[pts.length - 1].v;
+    labels.push({role, y: y(lastV), x: x(Math.max(nowH, pts[pts.length-1].h)) + 8, text: `${LANE_INFO[role].label} · ${fmt(lastV)}`});
+  }
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i-1].y < 16) labels[i].y = labels[i-1].y + 16;
+  for (const L of labels) { const t = svg("text", {x: L.x, y: L.y + 4, class: "label"}); t.textContent = L.text; s.append(t); }
+  // Crosshair + one tooltip for both series.
+  const hair = svg("line", {y1: m.t, y2: H - m.b, stroke: "var(--text-secondary)", "stroke-width": 1, visibility: "hidden"});
+  s.append(hair);
+  const hit = svg("rect", {x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent"});
+  s.append(hit);
+  const tip = el("div", {class: "tip"});
+  const valueAt = (pts, h) => { let v = null; for (const p of pts) if (p.h <= h) v = p.v; return v; };
+  hit.addEventListener("pointermove", ev => {
+    const r = s.getBoundingClientRect(); const px = ev.clientX - r.left;
+    const h = Math.max(0, Math.min(maxH, (px - m.l) / (W - m.l - m.r) * maxH));
+    hair.setAttribute("x1", x(h)); hair.setAttribute("x2", x(h)); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("div", {class: "n"}, `${h.toFixed(2)}h into the run`));
+    for (const {role, pts} of all) {
+      const v = valueAt(pts, h); const row = el("div", {class: "row"});
+      const k = el("span", {class: "key"}); k.style.borderColor = LANE_INFO[role].color;
+      row.append(k, el("span", {class: "v"}, v === null ? "—" : fmt(v)), el("span", {class: "n"}, LANE_INFO[role].label));
+      tip.append(row);
+    }
+    tip.style.display = "block"; tip.style.left = Math.min(px + 14, W - 190) + "px"; tip.style.top = "20px";
+  });
+  hit.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  box.append(s, tip);
+  // Table view of the same points.
+  const tbl = el("table"); const head = el("tr");
+  ["Lane", "Hours in", "Commit", "Checks identical"].forEach(h => head.append(el("th", {}, h))); tbl.append(head);
+  for (const {role, pts} of all) for (const p of pts.slice(1)) {
+    const tr = el("tr"); tr.append(el("td", {}, LANE_INFO[role].label), el("td", {class: "num"}, p.h.toFixed(2)),
+      el("td", {}, (p.sha || "").slice(0, 8) + (p.built === false ? " (does not build)" : "")), el("td", {class: "num"}, fmt(p.v)));
+    tbl.append(tr);
+  }
+  const tb = document.getElementById("chart-table"); tb.replaceChildren(tbl);
+  document.getElementById("chart-note").textContent = "Scored every 10 minutes on the latest commit of main.";
+}
+
+function renderOutputs(by) {
+  const tbl = el("table"); const head = el("tr");
+  head.append(el("th", {}, "Data set"));
+  for (const role of ["team", "solo"]) head.append(el("th", {}, LANE_INFO[role].label), el("th"));
+  tbl.append(head);
+  for (const [file, label] of OUTPUTS) {
+    const tr = el("tr"); tr.append(el("td", {}, label));
+    for (const role of ["team", "solo"]) {
+      const lane = by[role]; const last = lane && lane.scores && lane.scores.length ? lane.scores[lane.scores.length-1] : null;
+      const n = last && last.per_output ? last.per_output[file] : null; const nights = last && last.nights || 250;
+      tr.append(el("td", {class: "num"}, n === null || n === undefined ? "—" : `${n} / ${nights}`));
+      const td = el("td");
+      if (n !== null && n !== undefined) td.append(el("span", {class: "badge " + (n === nights ? "ok" : "bad")}, n === nights ? "✓ identical" : "≠ differs"));
+      tr.append(td);
+    }
+    tbl.append(tr);
+  }
+  document.getElementById("outputs").replaceChildren(tbl);
+}
+
+function renderAgents(by) {
+  const root = document.getElementById("agents"); root.replaceChildren();
+  const lane = by.team; if (!lane) return;
+  for (const a of lane.agents || []) {
+    const c = el("div", {class: "agent"});
+    const who = el("div", {class: "who"}); who.append(el("span", {}, a.name.replace("agensh-", "")),
+      el("span", {}, `${a.commits} commits · ${a.merged} merged`));
+    c.append(who, el("div", {class: "act"}, a.activity), el("div", {class: "claim"}, a.claim || ""));
+    root.append(c);
+  }
+}
+
+function renderFeed(by) {
+  const root = document.getElementById("feed"); root.replaceChildren();
+  const lane = by.team; if (!lane) return;
+  const notes = (lane.notes || []).slice().reverse();
+  if (!notes.length) { root.append(el("div", {class: "live"}, "No notes yet.")); return; }
+  for (const n of notes) {
+    const d = el("div", {class: "note"});
+    d.append(el("span", {class: "t " + (n.type || "")}, n.type || ""), el("span", {class: "w"}, (n.who || "").replace("agensh-", "") + " · "),
+      document.createTextNode(n.content || ""));
+    root.append(d);
+  }
+}
+
+function render() {
+  if (!state) return;
+  const by = lanesByRole(state);
+  renderLanes(by); renderChart(by); renderOutputs(by); renderAgents(by); renderFeed(by);
+  const live = document.getElementById("live"); live.replaceChildren(el("b", {}, "● live"), document.createTextNode(` · updated ${state.updated ? new Date(state.updated).toLocaleTimeString() : "—"}`));
+  const u = state.usage_team || {};
+  document.getElementById("foot").textContent = u.input_tokens ?
+    `Model: glm-53-flash on OpenShift AI Models-as-a-Service · harness: Pi · tokens so far: ${compact(u.input_tokens + (u.output_tokens||0))} ` +
+    `(${Math.round(100 * (u.cached_input_tokens||0) / u.input_tokens)}% of input served from the prompt cache) · ${fmt(u.requests)} model calls` : "";
+}
+
+document.getElementById("view-toggle").addEventListener("click", ev => {
+  tableView = !tableView; ev.target.setAttribute("aria-pressed", String(tableView));
+  ev.target.textContent = tableView ? "Chart view" : "Table view";
+  document.getElementById("chart").hidden = tableView; document.getElementById("chart-table").hidden = !tableView;
+});
+window.addEventListener("resize", render);
+async function poll() {
+  try { const r = await fetch("api/state", {cache: "no-store"}); state = await r.json(); render(); }
+  catch (e) { document.getElementById("live").textContent = "reconnecting…"; }
+}
+poll(); setInterval(poll, 15000);
+</script>
+</body>
+</html>

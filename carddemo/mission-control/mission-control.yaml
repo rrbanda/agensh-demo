@@ -1,0 +1,74 @@
+# Mission Control in namespace agensh-scoring: reads results, run records, boards, repositories, token usage.
+# deploy.sh creates the ConfigMap with the app and sets LANES.
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: mission-control, namespace: agensh-scoring}
+  # In the stack's namespace it may read only the run record and the list of pods.
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: mission-control-read, namespace: agensh}
+    rules:
+      - {apiGroups: [""], resources: [configmaps], resourceNames: [carddemo-runs], verbs: [get]}
+      - {apiGroups: [""], resources: [pods], verbs: [list]}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: mission-control-read, namespace: agensh}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: mission-control-read}
+    subjects: [{kind: ServiceAccount, name: mission-control, namespace: agensh-scoring}]
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: mission-control, namespace: agensh-scoring}
+    spec:
+      podSelector: {matchLabels: {app: mission-control}}
+      policyTypes: [Ingress, Egress]
+      ingress:
+        - from: [{namespaceSelector: {matchLabels: {policy-group.network.openshift.io/ingress: ""}}}]
+          ports: [{port: 8080, protocol: TCP}]
+      egress:
+        - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agensh}},
+                podSelector: {matchExpressions: [{key: app, operator: In, values: [board-service, egress-proxy, gitea]}]}}]
+          ports: [{port: 8660, protocol: TCP}, {port: 4180, protocol: TCP}, {port: 3000, protocol: TCP}]
+        - ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: mission-control, namespace: agensh-scoring, labels: {app: mission-control}}
+    spec:
+      replicas: 1
+      strategy: {type: Recreate}
+      selector: {matchLabels: {app: mission-control}}
+      template:
+        metadata: {labels: {app: mission-control}}
+        spec:
+          serviceAccountName: mission-control
+          containers:
+            - name: app
+              image: image-registry.openshift-image-registry.svc:5000/agensh/carddemo-score:latest
+              command: ["python3", "/app/mission_control.py"]
+              env:
+                - {name: LANES, value: "cd-team-r1,cd-solo-r1"}
+                - {name: HOME, value: /tmp}
+              ports: [{containerPort: 8080}]
+              readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 10}
+              resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+              volumeMounts:
+                - {name: app, mountPath: /app, readOnly: true}
+                - {name: results, mountPath: /results, readOnly: true}
+                - {name: token, mountPath: /token, readOnly: true}
+          volumes:
+            - {name: app, configMap: {name: mission-control-app}}
+            - {name: results, persistentVolumeClaim: {claimName: carddemo-results}}
+            - {name: token, secret: {secretName: gitea-scorer-token}}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: mission-control, namespace: agensh-scoring}
+    spec: {selector: {app: mission-control}, ports: [{port: 8080, targetPort: 8080}]}
+  - apiVersion: route.openshift.io/v1
+    kind: Route
+    metadata: {name: mission-control, namespace: agensh-scoring}
+    spec:
+      to: {kind: Service, name: mission-control}
+      port: {targetPort: 8080}
+      tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
